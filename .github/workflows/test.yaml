@@ -1,0 +1,44 @@
+name: Test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - run: pip install '.[test]'
+      - run: wekatools --version && wekatools --help
+      - run: pytest
+
+  binary:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - run: .github/scripts/build_binary.sh
+      - name: Every tool starts on the oldest and newest supported distros
+        run: |
+          # wekatester needs bash 4.4+ (since 2026-10), and CentOS 7 has 4.2.
+          for image in centos:7 rockylinux:8 rockylinux:9 ubuntu:24.04; do
+            echo "== $image"
+            skip=; [ "$image" != centos:7 ] || skip=tester
+            docker run --rm -e SKIP="$skip" -v "$PWD/dist:/b:ro" "$image" sh -ec '
+              /b/wekatools-linux-x86_64 --version
+              for tool in $(/b/wekatools-linux-x86_64 --version | sed -n "s/^  \([^:]*\):.*/\1/p"); do
+                [ "$tool" != "$SKIP" ] || continue
+                /b/wekatools-linux-x86_64 "$tool" --help >/dev/null
+              done'
+          done
