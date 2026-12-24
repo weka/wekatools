@@ -1,0 +1,62 @@
+[build-system]
+requires = ["setuptools>=75", "setuptools-scm>=9"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wekatools"
+dynamic = ["version"]
+description = "One CLI for the WEKA field tools"
+readme = "README.md"
+license = "GPL-3.0-only"
+requires-python = ">=3.15"
+# Tool libraries are pinned to their release wheels; .github/workflows/bump.yaml updates a pin
+# when that tool releases, and the merged bump releases wekatools.
+dependencies = [
+    "click>=8.3",
+    "bios-tool @ https://github.com/weka/bios_tool/releases/download/v1.1.0/bios_tool-1.1.0-py3-none-any.whl",
+    "weka-upgrade-checker @ https://github.com/weka/weka_upgrade_checker/releases/download/v1.15.0/weka_upgrade_checker-1.15.0-py3-none-any.whl",
+    "wekachecker @ https://github.com/weka/wekachecker/releases/download/v2.3.1/wekachecker-2.3.1-py3-none-any.whl",
+    "wekaconfig @ https://github.com/weka/wekaconfig/releases/download/v2.4.0/wekaconfig-2.4.0-py3-none-any.whl",
+    "wekatester @ https://github.com/weka/wekatester/releases/download/v3.1.0/wekatester-3.1.0-py3-none-any.whl",
+]
+
+[project.urls]
+Homepage = "https://github.com/weka/wekatools"
+
+[project.scripts]
+wekatools = "wekatools.cli:main"
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[tool.setuptools.package-data]
+wekatools = ["py.typed"]
+
+[tool.setuptools_scm]
+version_scheme = "no-guess-dev"
+
+[tool.setuptools_scm.scm.git]
+describe_command = ["git", "describe", "--dirty", "--tags", "--long", "--match", "v[0-9]*.[0-9]*.[0-9]*"]
+
+[tool.black]
+line-length = 119
+
+[tool.isort]
+profile = "black"
+line_length = 119
+
+[tool.mypy]
+ignore_missing_imports = true
+disallow_untyped_defs = true
+
+[tool.semantic_release]
+tag_format = "v{version}"
+allow_zero_version = false
+commit_parser = "conventional"
+
+[tool.semantic_release.branches.main]
+match = "^main$"
+
+[tool.semantic_release.commit_parser_options]
+minor_tags = ["feat"]
+patch_tags = ["fix", "perf"]

@@ -1,0 +1,66 @@
+name: Pin a tool release
+
+# A tool library's release workflow sends lib-released; this pins wekatools to that
+# release in a PR that merges itself once checks pass, and the merge releases wekatools.
+on:
+  repository_dispatch:
+    types: [lib-released]
+  workflow_dispatch:
+    inputs:
+      repo:
+        description: "Tool repo, e.g. weka/wekachecker"
+        required: true
+      version:
+        description: "Released version, e.g. 2.3.0"
+        required: true
+      previous_version:
+        description: "Version before it, e.g. 2.2.2"
+        required: true
+
+concurrency:
+  group: bump
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    env:
+      REPO: ${{ github.event.client_payload.repo || inputs.repo }}
+      VERSION: ${{ github.event.client_payload.version || inputs.version }}
+      PREVIOUS: ${{ github.event.client_payload.previous_version || inputs.previous_version }}
+    steps:
+      # The App token, not GITHUB_TOKEN: a PR opened with GITHUB_TOKEN never runs the
+      # required checks, so it could never merge.
+      - id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.WEKATOOLS_APP_ID }}
+          private-key: ${{ secrets.WEKATOOLS_APP_PRIVATE_KEY }}
+      - uses: actions/checkout@v7
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - id: pin
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          wheel_url="$(gh release view "v$VERSION" -R "$REPO" --json assets \
+            --jq '.assets[] | select(.name | endswith("-py3-none-any.whl")) | .url')"
+          [ -n "$wheel_url" ] || { echo "::error::no wheel in $REPO v$VERSION"; exit 1; }
+          python .github/scripts/pin_dependency.py pyproject.toml "$wheel_url" "$PREVIOUS" "$VERSION" >>"$GITHUB_OUTPUT"
+      - if: steps.pin.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          SUBJECT: ${{ steps.pin.outputs.subject }}
+        run: |
+          branch="deps/${REPO#*/}-$VERSION"
+          git config user.name "wekatools-bot"
+          git config user.email "wekatools-bot@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "$SUBJECT"
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" --title "$SUBJECT" \
+            --body "Pins ${{ env.REPO }} [v$VERSION](https://github.com/${{ env.REPO }}/releases/tag/v$VERSION)."
+          gh pr merge "$branch" --auto --rebase
