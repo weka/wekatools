@@ -4,10 +4,14 @@ from importlib.metadata import EntryPoint, entry_points
 import click
 
 from wekatools import __version__
+from wekatools.self_update import self_update
 
 # A tool library becomes a subcommand by declaring an entry point in this group that
 # names its main(argv); wekatools needs no change to pick it up.
 COMMAND_GROUP = "wekatools.commands"
+
+# wekatools' own commands; a tool can't take their names.
+BUILTINS: dict[str, click.Command] = {"self-update": self_update}
 
 
 def _tools() -> dict[str, EntryPoint]:
@@ -51,9 +55,11 @@ def _run_tool(name: str, ep: EntryPoint) -> click.Command:
 
 class _ToolGroup(click.Group):
     def list_commands(self, ctx: click.Context) -> list[str]:
-        return sorted(_tools())
+        return sorted(_tools().keys() | BUILTINS.keys())
 
     def get_command(self, ctx: click.Context, cmd_name: str) -> click.Command | None:
+        if cmd_name in BUILTINS:
+            return BUILTINS[cmd_name]
         ep = _tools().get(cmd_name)
         return _run_tool(cmd_name, ep) if ep else None
 

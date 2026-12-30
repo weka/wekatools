@@ -27,6 +27,10 @@ chmod +x wekatools-linux-x86_64
 
 On first run it unpacks its Python into `~/.cache/nce` (set `SCIE_BASE` to use another directory).
 
+`wekatools self-update` replaces it with the latest release, after checking the download against
+the release's sha256 digest (`--check` only reports whether one is out). Installed with pip, it
+pip-installs the latest release's wheel instead.
+
 As a Python package (3.15+), from a [release](https://github.com/weka/wekatools/releases):
 
 ```bash
