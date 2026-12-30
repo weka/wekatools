@@ -20,7 +20,7 @@ from wekatools import __version__
 LATEST_RELEASE_URL = "https://api.github.com/repos/weka/wekatools/releases/latest"
 
 # platform.machine() spellings of each architecture a binary is released for.
-_ARCH = {"x86_64": "x86_64", "amd64": "x86_64"}
+_ARCH = {"x86_64": "x86_64", "amd64": "x86_64", "aarch64": "aarch64", "arm64": "aarch64"}
 
 
 def _release_tuple(version: str) -> tuple[int, ...]:

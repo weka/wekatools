@@ -25,6 +25,10 @@ jobs:
         with:
           python-version: "3.15"
       - run: pip install python-semantic-release==10.7.0 build
+      # Runs the aarch64 build container on this x86_64 runner.
+      - uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
       # Only feat, fix and perf (and breaking changes) release. A commit that is already
       # tagged is a rerun whose upload failed: rebuild and upload instead of skipping it.
       - id: plan
@@ -57,7 +61,8 @@ jobs:
           SETUPTOOLS_SCM_PRETEND_VERSION: ${{ steps.plan.outputs.version }}
         run: |
           python -m build
-          .github/scripts/build_binary.sh
+          .github/scripts/build_binary.sh x86_64
+          .github/scripts/build_binary.sh aarch64
       # Tags and creates the GitHub release only: nothing is committed back, so the
       # branch rules need no bypass.
       - if: steps.plan.outputs.version && !steps.plan.outputs.tagged

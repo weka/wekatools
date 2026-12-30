@@ -21,6 +21,7 @@ def _release(binary: bytes = NEW_BINARY, digest: str | None = None) -> dict[str,
         "tag_name": "v9.0.0",
         "assets": [
             {"name": "wekatools-linux-x86_64", "browser_download_url": f"{base}/bin-x86", "digest": digest},
+            {"name": "wekatools-linux-aarch64", "browser_download_url": f"{base}/bin-arm", "digest": digest},
             {"name": "wekatools-9.0.0-py3-none-any.whl", "browser_download_url": f"{base}/wheel", "digest": digest},
         ],
     }
@@ -29,7 +30,8 @@ def _release(binary: bytes = NEW_BINARY, digest: str | None = None) -> dict[str,
 @pytest.fixture
 def served(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     """What the fake GitHub serves: the latest release, and the bytes behind each download URL."""
-    state: dict[str, Any] = {"release": _release(), "files": {"https://example.test/v9.0.0/bin-x86": NEW_BINARY}}
+    files = {"https://example.test/v9.0.0/bin-x86": NEW_BINARY, "https://example.test/v9.0.0/bin-arm": b"arm"}
+    state: dict[str, Any] = {"release": _release(), "files": files}
 
     def fetch(url: str, accept: str) -> bytes:
         if url == self_update.LATEST_RELEASE_URL:
@@ -127,6 +129,17 @@ def test_cut_off_download_is_a_clean_error(monkeypatch: pytest.MonkeyPatch) -> N
     result = CliRunner().invoke(cli.cli, ["self-update"])
     assert result.exit_code == 1
     assert "cannot reach GitHub for the latest release: IncompleteRead" in result.output
+
+
+@pytest.mark.parametrize("machine", ["aarch64", "arm64"])
+def test_arm_downloads_the_aarch64_binary(
+    served: dict[str, Any], scie: Path, monkeypatch: pytest.MonkeyPatch, machine: str
+) -> None:
+    served["release"] = _release(binary=b"arm")
+    monkeypatch.setattr(self_update.platform, "machine", lambda: machine)
+    result = CliRunner().invoke(cli.cli, ["self-update"])
+    assert result.exit_code == 0, result.output
+    assert scie.read_bytes() == b"arm"
 
 
 def test_digest_mismatch_leaves_the_binary_alone(served: dict[str, Any], scie: Path) -> None:

@@ -19,8 +19,16 @@ jobs:
       - run: wekatools --version && wekatools --help
       - run: pytest
 
-  binary:
-    runs-on: ubuntu-latest
+  binary-arch:
+    name: binary (${{ matrix.arch }})
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -28,17 +36,27 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.15"
-      - run: .github/scripts/build_binary.sh
+      - run: .github/scripts/build_binary.sh ${{ matrix.arch }}
       - name: Every tool starts on the oldest and newest supported distros
         run: |
           # wekatester needs bash 4.4+ (since 2026-10), and CentOS 7 has 4.2.
           for image in centos:7 rockylinux:8 rockylinux:9 ubuntu:24.04; do
             echo "== $image"
             skip=; [ "$image" != centos:7 ] || skip=tester
-            docker run --rm -e SKIP="$skip" -v "$PWD/dist:/b:ro" "$image" sh -ec '
-              /b/wekatools-linux-x86_64 --version
-              for tool in $(/b/wekatools-linux-x86_64 --version | sed -n "s/^  \([^:]*\):.*/\1/p"); do
+            docker run --rm -e SKIP="$skip" -e BIN=/b/wekatools-linux-${{ matrix.arch }} \
+              -v "$PWD/dist:/b:ro" "$image" sh -ec '
+              $BIN --version
+              for tool in $($BIN --version | sed -n "s/^  \([^:]*\):.*/\1/p"); do
                 [ "$tool" != "$SKIP" ] || continue
-                /b/wekatools-linux-x86_64 "$tool" --help >/dev/null
+                $BIN "$tool" --help >/dev/null
               done'
           done
+
+  # The required check: the matrix jobs report under their own names. It runs even when one
+  # fails, as a skipped required check would count as passed.
+  binary:
+    needs: binary-arch
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.binary-arch.result }}" = success
