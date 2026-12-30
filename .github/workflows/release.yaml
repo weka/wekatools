@@ -12,8 +12,12 @@ permissions:
   contents: write
 
 jobs:
-  release:
+  plan:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      tagged: ${{ steps.plan.outputs.tagged }}
+      stale: ${{ steps.plan.outputs.stale }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -24,11 +28,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.15"
-      - run: pip install python-semantic-release==10.7.0 build
-      # Runs the aarch64 build container on this x86_64 runner.
-      - uses: docker/setup-qemu-action@v4
-        with:
-          platforms: arm64
+      - run: pip install python-semantic-release==10.7.0
       # Only feat, fix and perf (and breaking changes) release. A commit that is already
       # tagged is a rerun whose upload failed: rebuild and upload instead of skipping it.
       - id: plan
@@ -51,35 +51,73 @@ jobs:
           fi
           last="$(semantic-release version --print-last-released)"
           next="$(semantic-release version --print)"
-          echo "previous_version=$last" >>"$GITHUB_OUTPUT"
           if [ "$next" != "$last" ]; then
             echo "version=$next" >>"$GITHUB_OUTPUT"
           fi
+
+  # Each binary builds on a runner of its own architecture: under QEMU the aarch64 build
+  # took several times longer than the x86_64 one.
+  binary:
+    name: binary (${{ matrix.arch }})
+    needs: plan
+    if: needs.plan.outputs.version
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          SETUPTOOLS_SCM_PRETEND_VERSION: ${{ needs.plan.outputs.version }}
+        run: .github/scripts/build_binary.sh ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wekatools-linux-${{ matrix.arch }}
+          path: dist/wekatools-linux-${{ matrix.arch }}
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    needs: [plan, binary]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: git checkout -B "$GITHUB_REF_NAME" "$GITHUB_SHA"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - run: pip install python-semantic-release==10.7.0 build
       # Built before the tag exists, so a failed build leaves nothing half-released.
-      - if: steps.plan.outputs.version
-        env:
-          SETUPTOOLS_SCM_PRETEND_VERSION: ${{ steps.plan.outputs.version }}
-        run: |
-          python -m build
-          .github/scripts/build_binary.sh x86_64
-          .github/scripts/build_binary.sh aarch64
+      - env:
+          SETUPTOOLS_SCM_PRETEND_VERSION: ${{ needs.plan.outputs.version }}
+        run: python -m build
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: wekatools-linux-*
+          path: dist
+          merge-multiple: true
       # Tags and creates the GitHub release only: nothing is committed back, so the
       # branch rules need no bypass.
-      - if: steps.plan.outputs.version && !steps.plan.outputs.tagged
+      - if: ${{ !needs.plan.outputs.tagged }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           semantic-release version --no-commit --no-changelog --skip-build
-      - if: steps.plan.outputs.version
-        env:
+      - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          tag="v${{ steps.plan.outputs.version }}"
+          tag="v${{ needs.plan.outputs.version }}"
           # A rerun after the tag was pushed but the release was never created.
           latest=true
-          [ -z "${{ steps.plan.outputs.stale }}" ] || latest=false
+          [ -z "${{ needs.plan.outputs.stale }}" ] || latest=false
           gh release view "$tag" >/dev/null 2>&1 ||
             gh release create "$tag" --verify-tag --generate-notes --latest="$latest"
           gh release upload "$tag" dist/* --clobber
