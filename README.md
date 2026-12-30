@@ -15,14 +15,14 @@ them and exposes each as a subcommand.
 
 ## Install and run
 
-A single Linux x86_64 executable with its own Python (no Python needed on the host; glibc 2.17+,
-so CentOS 7 and later):
+A single Linux executable, for x86_64 or aarch64, with its own Python (no Python needed on the
+host; glibc 2.17+, so CentOS 7 and later):
 
 ```bash
-curl -LO https://github.com/weka/wekatools/releases/latest/download/wekatools-linux-x86_64
-chmod +x wekatools-linux-x86_64
-./wekatools-linux-x86_64 --help
-./wekatools-linux-x86_64 upgrade-checker --help
+curl -Lo wekatools https://github.com/weka/wekatools/releases/latest/download/wekatools-linux-$(uname -m)
+chmod +x wekatools
+./wekatools --help
+./wekatools upgrade-checker --help
 ```
 
 On first run it unpacks its Python into `~/.cache/nce` (set `SCIE_BASE` to use another directory).
@@ -61,7 +61,7 @@ the same two (Contents write on this repo is enough there) to send the event.
 pip install -e '.[test]' pre-commit
 pre-commit install   # lint on commit, Conventional Commit messages
 pytest
-.github/scripts/build_binary.sh   # dist/wekatools-linux-x86_64
+.github/scripts/build_binary.sh aarch64   # or x86_64 (the default); writes dist/wekatools-linux-<arch>
 ```
 
 Merging to `main` releases automatically: `fix:`/`perf:` bump the patch version, `feat:` the minor,
